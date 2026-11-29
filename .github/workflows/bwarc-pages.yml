@@ -1,0 +1,56 @@
+name: Publish BwaRC to GitHub Pages
+
+'on':
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download and check BwaRC
+        shell: bash
+        run: |
+          mkdir -p site
+          curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --connect-timeout 10 --max-time 30 --retry 2 \
+            --output site/bwarc.js https://bwa.ad/rc
+          if [[ ! -s site/bwarc.js ]]; then
+            echo 'The BwaRC server returned an empty file.' >&2
+            exit 1
+          fi
+          node --check site/bwarc.js
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: download
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: pages
+        uses: actions/deploy-pages@v4
+
+      - name: Show the Lampa plugin URL
+        shell: bash
+        env:
+          PAGE_URL: ${{ steps.pages.outputs.page_url }}
+        run: |
+          printf 'URL for Lampa: %s/bwarc.js\n' "${PAGE_URL%/}" >> "$GITHUB_STEP_SUMMARY"
